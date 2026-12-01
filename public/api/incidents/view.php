@@ -1,23 +1,72 @@
 <?php
 
-declare(strict_types=1);
+header('Content-Type: application/json');
 
 require_once __DIR__ . '/../../../src/database.php';
 
-requireMethod('GET');
-requireReadToken();
-$id = $_GET['id'] ?? '';
-if (!validIncidentId($id)) {
-    fail(400, 'invalid_incident_id');
-}
 try {
-    $incident = findIncident(databaseConnection(), strtolower($id));
-} catch (Throwable $error) {
-    error_log('MDRRMO view failed (' . $error->getCode() . ')');
-    fail(503, 'database_unavailable');
+
+   if (!isset($_GET['id'])) {
+
+       http_response_code(400);
+
+       echo json_encode([
+           'success' => false,
+           'message' => 'Incident ID is required.'
+       ]);
+
+       exit;
+   }
+
+   $id = (int) $_GET['id'];
+
+   $pdo = getDatabaseConnection();
+
+   $sql = "
+       SELECT
+           id,
+           incident_type,
+           description,
+           latitude,
+           longitude,
+           status,
+           created_at
+       FROM incidents
+       WHERE id = :id
+   ";
+
+   $stmt = $pdo->prepare($sql);
+
+   $stmt->execute([
+       ':id' => $id
+   ]);
+
+   $incident = $stmt->fetch();
+
+   if (!$incident) {
+
+       http_response_code(404);
+
+       echo json_encode([
+           'success' => false,
+           'message' => 'Incident not found.'
+       ]);
+
+       exit;
+   }
+
+   echo json_encode([
+       'success' => true,
+       'data' => $incident
+   ]);
+
+} catch (Throwable $e) {
+
+   http_response_code(500);
+
+   echo json_encode([
+       'success' => false,
+       'message' => $e->getMessage()
+   ]);
 }
-if ($incident === false) {
-    fail(404, 'incident_not_found');
-}
-respond(200, ['incident' => $incident]);
 
